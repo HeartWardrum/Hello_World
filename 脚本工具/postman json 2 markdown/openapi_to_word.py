@@ -653,13 +653,13 @@ def _write_endpoint_section(
 
     _add_section_label(doc, "入参描述")
     req_rows = [
-        [f["name"], f["type"], f["required"], f["description"]]
+        [f["name"], f["type"], f["description"]]
         for f in ep.get("request_fields", [])
     ]
     _add_fields_table(
         doc,
-        headers=["参数名", "类型", "必填", "说明"],
-        col_widths_cm=[4.5, 2.8, 1.7, 7.0],
+        headers=["参数名", "类型", "说明"],
+        col_widths_cm=[5.0, 3.0, 8.0],
         rows_data=req_rows,
     )
 
@@ -1255,7 +1255,7 @@ class OpenAPIWordWindow(QMainWindow):
         req_tbl_l.setSpacing(4)
         lbl_rt = QLabel("入参描述表（导出后可在 Word 填写「说明」列）")
         lbl_rt.setObjectName("SectionTag")
-        self.req_table = self._create_preview_table(["参数名", "类型", "必填", "说明"])
+        self.req_table = self._create_preview_table(["参数名", "类型", "说明"])
         req_tbl_l.addWidget(lbl_rt)
         req_tbl_l.addWidget(self.req_table, 1)
         req_split.addWidget(req_tbl_box)
@@ -1648,7 +1648,7 @@ class OpenAPIWordWindow(QMainWindow):
         self.resp_json_view.setPlainText(format_json_text(ep.get("response_example")))
 
         req_rows = [
-            [f["name"], f["type"], f["required"], f["description"]]
+            [f["name"], f["type"], f["description"]]
             for f in ep.get("request_fields", [])
         ]
         self._fill_table(self.req_table, req_rows)

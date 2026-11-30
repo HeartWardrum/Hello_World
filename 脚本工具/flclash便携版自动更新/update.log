@@ -104,3 +104,28 @@
 [2026-11-28 13:53:58] Local 0.9.5 @ D:\tool\FlClash-0.9.5-windows-amd64
 [2026-11-28 13:53:59] Remote 0.9.5
 [2026-11-28 13:53:59] Already up to date
+[2026-11-30 10:00:03] Check started
+[2026-11-30 10:00:04] Local 0.9.3 @ D:\tool\FlClash-0.9.3-windows-amd64
+[2026-11-30 10:00:06] Remote 0.9.5
+[2026-11-30 10:00:13] Updating v0.9.3 -> v0.9.5
+[2026-11-30 10:00:13] Selected asset: FlClash-0.9.5-windows-amd64-portable.zip
+[2026-11-30 10:00:13] Downloading https://github.com/concord-net/FlClash/releases/download/v0.9.5/FlClash-0.9.5-windows-amd64-portable.zip
+[2026-11-30 10:00:13] Try URL https://github.com/concord-net/FlClash/releases/download/v0.9.5/FlClash-0.9.5-windows-amd64-portable.zip
+[2026-11-30 10:00:25] Download complete: 66.1 MB
+[2026-11-30 10:00:25] Verifying SHA256 checksum...
+[2026-11-30 10:00:26] SHA256 skip: entry not found for FlClash-0.9.5-windows-amd64-portable.zip
+[2026-11-30 10:00:26] Stopping FlClash: FlClash, FlClashCore, FlClashHelperService, FlClashHelperService(service)
+[2026-11-30 10:00:32] Requesting admin to stop FlClashHelperService (UAC)
+[2026-11-30 10:00:35] elev: [2026-11-30 10:00:33] elevated stop begin
+[2026-11-30 10:00:35] elev: [2026-11-30 10:00:33] service status=Running
+[2026-11-30 10:00:35] elev: [2026-11-30 10:00:35] elevated stop ok
+[2026-11-30 10:00:36] FlClash stopped
+[2026-11-30 10:00:36] Extracting to C:\Users\th952\AppData\Local\Temp\FlClash-extract-0.9.5
+[2026-11-30 10:00:39] Moving payload to D:\tool\FlClash-0.9.5-windows-amd64
+[2026-11-30 10:00:43] Installed 0.9.5 @ D:\tool\FlClash-0.9.5-windows-amd64
+[2026-11-30 10:00:43] Cleaning old install: D:\tool\FlClash-0.9.3-windows-amd64
+[2026-11-30 10:00:43] Removed old install D:\tool\FlClash-0.9.3-windows-amd64
+[2026-11-30 10:00:45] Starting D:\tool\FlClash-0.9.5-windows-amd64\FlClash.exe
+[2026-11-30 10:00:48] FlClash window activated
+[2026-11-30 10:00:48] Started OK pid=7556 path=D:\tool\FlClash-0.9.5-windows-amd64\FlClash.exe
+[2026-11-30 10:00:48] Update finished: v0.9.3 -> v0.9.5
