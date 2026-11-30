@@ -48,6 +48,7 @@ from PyQt5.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QTextBrowser,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -270,22 +271,33 @@ def extract_fields_from_schema(
 
 def _extract_media_content(
     spec: Dict[str, Any], content: Any
-) -> Tuple[Optional[Dict[str, Any]], Any]:
-    """从 requestBody/response 的 content 中提取 (schema, example)。"""
+) -> Tuple[str, Optional[Dict[str, Any]], Any]:
+    """从 requestBody/response 的 content 中提取 (media_type, schema, example)。"""
     if not isinstance(content, dict) or not content:
-        return None, None
+        return "", None, None
 
-    media = content.get("application/json")
+    media_type = ""
+    media = None
+    if "application/json" in content:
+        media_type = "application/json"
+        media = content["application/json"]
     if media is None:
         for k, v in content.items():
             if "json" in k.lower():
+                media_type = k
                 media = v
                 break
     if media is None:
-        media = next(iter(content.values()))
+        for k, v in content.items():
+            if "html" in k.lower():
+                media_type = k
+                media = v
+                break
+    if media is None:
+        media_type, media = next(iter(content.items()))
 
     if not isinstance(media, dict):
-        return None, None
+        return media_type, None, None
 
     schema = resolve_ref(spec, media.get("schema"))
     example = None
@@ -302,7 +314,7 @@ def _extract_media_content(
     if example is None and schema is not None:
         example = synthesize_example_from_schema(spec, schema)
 
-    return schema if isinstance(schema, dict) else None, example
+    return media_type, (schema if isinstance(schema, dict) else None), example
 
 
 def _pick_primary_response(responses: Any) -> Tuple[str, Dict[str, Any]]:
@@ -402,9 +414,11 @@ def parse_openapi(file_path: str) -> Dict[str, Any]:
                     })
 
                 req_body = resolve_ref(spec, operation.get("requestBody"))
-                req_schema, req_example = None, None
+                req_content_type, req_schema, req_example = "", None, None
                 if isinstance(req_body, dict):
-                    req_schema, req_example = _extract_media_content(spec, req_body.get("content"))
+                    req_content_type, req_schema, req_example = _extract_media_content(
+                        spec, req_body.get("content")
+                    )
                     body_fields = extract_fields_from_schema(spec, req_schema, req_example)
                     req_fields.extend(body_fields)
 
@@ -413,9 +427,11 @@ def parse_openapi(file_path: str) -> Dict[str, Any]:
 
                 resp_code, resp_obj = _pick_primary_response(operation.get("responses"))
                 resp_obj = resolve_ref(spec, resp_obj)
-                resp_schema, resp_example = None, None
+                resp_content_type, resp_schema, resp_example = "", None, None
                 if isinstance(resp_obj, dict):
-                    resp_schema, resp_example = _extract_media_content(spec, resp_obj.get("content"))
+                    resp_content_type, resp_schema, resp_example = _extract_media_content(
+                        spec, resp_obj.get("content")
+                    )
                 resp_fields = extract_fields_from_schema(spec, resp_schema, resp_example)
 
                 endpoints.append({
@@ -427,9 +443,11 @@ def parse_openapi(file_path: str) -> Dict[str, Any]:
                     "base_url": base_url,
                     "name": summary,
                     "description": str(operation.get("description") or "").strip(),
+                    "request_content_type": req_content_type,
                     "request_example": req_example,
                     "request_fields": req_fields,
                     "response_code": resp_code,
+                    "response_content_type": resp_content_type,
                     "response_example": resp_example,
                     "response_fields": resp_fields,
                 })
@@ -455,17 +473,72 @@ def build_folder_tree(endpoints: List[Dict[str, Any]]) -> Dict[str, Any]:
     return root
 
 
-def format_json_text(data: Any) -> str:
-    """格式化 JSON 文本。"""
+_HTML_HINT_RE = re.compile(r"<\s*(?:!doctype\s+html|html|head|body|div|table|p|h[1-6]|ul|ol|script|style)\b", re.IGNORECASE)
+_HTML_VOID_TAGS = frozenset({
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+})
+
+
+def is_html_payload(data: Any, content_type: str = "") -> bool:
+    """判断数据是否为 HTML 内容。"""
+    if isinstance(data, str) and data.strip():
+        if "html" in (content_type or "").lower():
+            return True
+        return bool(_HTML_HINT_RE.search(data))
+    return "html" in (content_type or "").lower()
+
+
+def format_html_text(html_str: str) -> str:
+    """对压缩或单行 HTML 做轻量缩进美化，保留原始标签与文本。"""
+    text = html_str.strip()
+    if not text:
+        return ""
+    if "\n" in text and len(text.splitlines()) >= 3:
+        return text
+
+    tokens = re.split(r"(<[^>]+>)", text)
+    lines: List[str] = []
+    indent = 0
+    for tok in tokens:
+        part = tok.strip()
+        if not part:
+            continue
+        if part.startswith("</"):
+            indent = max(indent - 1, 0)
+            lines.append("  " * indent + part)
+        elif part.startswith("<") and not part.startswith("<!") and not part.startswith("<?"):
+            tag_m = re.match(r"<\s*([a-zA-Z0-9:-]+)", part)
+            tag_name = tag_m.group(1).lower() if tag_m else ""
+            lines.append("  " * indent + part)
+            if not part.endswith("/>") and tag_name not in _HTML_VOID_TAGS:
+                indent += 1
+        else:
+            lines.append("  " * indent + part)
+    return "\n".join(lines)
+
+
+def format_payload_text(data: Any, content_type: str = "") -> str:
+    """根据内容类型格式化 JSON、HTML 或纯文本。"""
     if data is None:
-        return "{}"
+        return "" if is_html_payload(data, content_type) else "{}"
     if isinstance(data, str):
-        try:
-            parsed = json.loads(data)
-            return json.dumps(parsed, ensure_ascii=False, indent=2)
-        except Exception:
-            return data
+        stripped = data.strip()
+        if stripped.startswith("{") or stripped.startswith("["):
+            try:
+                parsed = json.loads(stripped)
+                return json.dumps(parsed, ensure_ascii=False, indent=2)
+            except Exception:
+                pass
+        if is_html_payload(data, content_type):
+            return format_html_text(data)
+        return data
     return json.dumps(data, ensure_ascii=False, indent=2)
+
+
+def format_json_text(data: Any) -> str:
+    """兼容旧接口：格式化 JSON/载荷文本。"""
+    return format_payload_text(data)
 
 
 # =============================================================================
@@ -649,7 +722,9 @@ def _write_endpoint_section(
     _set_run_font(addr_run, "Consolas", size_pt=10, color=RGBColor(0x1E, 0x29, 0x3B))
 
     _add_section_label(doc, "入参")
-    _add_json_block(doc, format_json_text(ep.get("request_example")))
+    _add_json_block(
+        doc, format_payload_text(ep.get("request_example"), ep.get("request_content_type", ""))
+    )
 
     _add_section_label(doc, "入参描述")
     req_rows = [
@@ -664,7 +739,9 @@ def _write_endpoint_section(
     )
 
     _add_section_label(doc, "响应")
-    _add_json_block(doc, format_json_text(ep.get("response_example")))
+    _add_json_block(
+        doc, format_payload_text(ep.get("response_example"), ep.get("response_content_type", ""))
+    )
 
     _add_section_label(doc, "响应描述")
     resp_rows = [
@@ -1276,14 +1353,36 @@ class OpenAPIWordWindow(QMainWindow):
         resp_json_l = QVBoxLayout(resp_json_box)
         resp_json_l.setContentsMargins(0, 0, 0, 0)
         resp_json_l.setSpacing(4)
-        lbl_pj = QLabel("响应 JSON")
-        lbl_pj.setObjectName("SectionTag")
+
+        resp_hdr_row = QHBoxLayout()
+        resp_hdr_row.setSpacing(8)
+        self.resp_format_lbl = QLabel("响应 JSON")
+        self.resp_format_lbl.setObjectName("SectionTag")
+        self.btn_toggle_html_preview = QPushButton("网页预览")
+        self.btn_toggle_html_preview.setObjectName("SmallBtn")
+        self.btn_toggle_html_preview.setCheckable(True)
+        self.btn_toggle_html_preview.toggled.connect(self._on_toggle_html_preview)
+        self.btn_toggle_html_preview.setVisible(False)
+        resp_hdr_row.addWidget(self.resp_format_lbl)
+        resp_hdr_row.addStretch(1)
+        resp_hdr_row.addWidget(self.btn_toggle_html_preview)
+        resp_json_l.addLayout(resp_hdr_row)
+
+        self.resp_view_stack = QStackedWidget()
         self.resp_json_view = QPlainTextEdit()
         self.resp_json_view.setObjectName("JsonView")
         self.resp_json_view.setReadOnly(True)
         self._resp_hl = JsonSyntaxHighlighter(self.resp_json_view.document())
-        resp_json_l.addWidget(lbl_pj)
-        resp_json_l.addWidget(self.resp_json_view, 1)
+
+        self.resp_html_browser = QTextBrowser()
+        self.resp_html_browser.setOpenExternalLinks(False)
+        self.resp_html_browser.setStyleSheet(
+            "background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 6px; padding: 8px;"
+        )
+
+        self.resp_view_stack.addWidget(self.resp_json_view)
+        self.resp_view_stack.addWidget(self.resp_html_browser)
+        resp_json_l.addWidget(self.resp_view_stack, 1)
         resp_split.addWidget(resp_json_box)
 
         resp_tbl_box = QWidget()
@@ -1644,8 +1743,26 @@ class OpenAPIWordWindow(QMainWindow):
         )
         self.url_bar.setText(url)
 
-        self.req_json_view.setPlainText(format_json_text(ep.get("request_example")))
-        self.resp_json_view.setPlainText(format_json_text(ep.get("response_example")))
+        req_ct = ep.get("request_content_type", "")
+        resp_ct = ep.get("response_content_type", "")
+        self.req_json_view.setPlainText(format_payload_text(ep.get("request_example"), req_ct))
+
+        resp_raw = ep.get("response_example")
+        resp_formatted = format_payload_text(resp_raw, resp_ct)
+        self.resp_json_view.setPlainText(resp_formatted)
+
+        is_html = is_html_payload(resp_raw, resp_ct)
+        if is_html:
+            ct_note = f" ({resp_ct})" if resp_ct else ""
+            self.resp_format_lbl.setText(f"响应 HTML{ct_note}")
+            self.resp_html_browser.setHtml(resp_raw if isinstance(resp_raw, str) else resp_formatted)
+            self.btn_toggle_html_preview.setVisible(True)
+        else:
+            ct_note = f" ({resp_ct})" if resp_ct and "json" not in resp_ct.lower() else ""
+            self.resp_format_lbl.setText(f"响应内容{ct_note}" if ct_note else "响应 JSON")
+            self.btn_toggle_html_preview.setChecked(False)
+            self.btn_toggle_html_preview.setVisible(False)
+            self.resp_view_stack.setCurrentIndex(0)
 
         req_rows = [
             [f["name"], f["type"], f["description"]]
@@ -1658,6 +1775,10 @@ class OpenAPIWordWindow(QMainWindow):
             for f in ep.get("response_fields", [])
         ]
         self._fill_table(self.resp_table, resp_rows)
+
+    def _on_toggle_html_preview(self, checked: bool) -> None:
+        self.resp_view_stack.setCurrentIndex(1 if checked else 0)
+        self.btn_toggle_html_preview.setText("查看源码" if checked else "网页预览")
 
     def _fill_table(self, tbl: QTableWidget, rows: List[List[str]]) -> None:
         tbl.setRowCount(len(rows))
