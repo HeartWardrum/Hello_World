@@ -1,0 +1,36 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "deepseek-web": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "DeepSeek Web (Local Proxy)",
+      "options": {
+        "baseURL": "http://127.0.0.1:8765/v1",
+        "apiKey": "deepseek-web-local"
+      },
+      "models": {
+        "deepseek-chat": {
+          "name": "DeepSeek Web (Chat / V3)",
+          "tool_call": true,
+          "limit": {
+            "context": 64000,
+            "output": 8192
+          }
+        },
+        "deepseek-reasoner": {
+          "name": "DeepSeek Web (DeepThink / R1)",
+          "tool_call": true,
+          "reasoning": true,
+          "interleaved": {
+            "field": "reasoning_content"
+          },
+          "limit": {
+            "context": 64000,
+            "output": 8192
+          }
+        }
+      }
+    }
+  },
+  "model": "deepseek-web/deepseek-chat"
+}
