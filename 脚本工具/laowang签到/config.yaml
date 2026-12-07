@@ -1,0 +1,12 @@
+base_url: https://laowangtrd732.xyz
+username: xunyiii
+password: xunyi123+
+retries: 3
+timeout: 30
+proxy: http://127.0.0.1:7890
+
+smtp_host: "smtp.qq.com"
+smtp_port: 465
+notify_email: "1208195222@qq.com"
+smtp_user: "1208195222@qq.com"
+smtp_password: "hbbgaekiakpgfgbh"
